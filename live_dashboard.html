@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>SkyCipher Live Node Localization</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg:#071016; --panel:#0d1921; --panel2:#111f29; --line:#223440;
+      --text:#e7f0f4; --muted:#8ea4b0; --cyan:#35d0ba; --amber:#f2b84b;
+      --red:#ff6b6b; --blue:#55a7ff; --shadow:0 14px 36px #0007;
+    }
+    * { box-sizing:border-box }
+    body { margin:0; background:linear-gradient(140deg,#071016,#0a151d 48%,#081116);
+      color:var(--text); font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; min-height:100vh }
+    header { display:flex; align-items:center; justify-content:space-between; gap:20px;
+      padding:18px 22px; border-bottom:1px solid var(--line); background:#071016e8;
+      position:sticky; top:0; z-index:4; backdrop-filter:blur(10px) }
+    h1 { margin:0; font-size:19px; letter-spacing:.04em }
+    .brand { display:flex; align-items:center; gap:12px }
+    .mark { width:12px; height:12px; background:var(--cyan); border-radius:50%;
+      box-shadow:0 0 18px var(--cyan) }
+    .top-status { display:flex; align-items:center; gap:9px; color:var(--muted); font-size:12px }
+    .dot { width:8px; height:8px; border-radius:50%; background:var(--amber) }
+    .dot.running { background:var(--cyan); box-shadow:0 0 10px var(--cyan) }
+    .dot.failed { background:var(--red) }
+    main { padding:18px; display:grid; grid-template-columns:minmax(0,1.6fr) minmax(330px,.75fr);
+      gap:18px; max-width:1600px; margin:auto }
+    .panel { background:linear-gradient(180deg,#0e1b24,#0b171e); border:1px solid var(--line);
+      border-radius:13px; box-shadow:var(--shadow); overflow:hidden }
+    .panel-title { display:flex; justify-content:space-between; align-items:center;
+      padding:13px 15px; border-bottom:1px solid var(--line); color:#cfe0e8; font-weight:650 }
+    .map-wrap { position:relative; min-height:620px; height:calc(100vh - 158px) }
+    canvas { width:100%; height:100%; display:block; background:#08131a }
+    .map-note { position:absolute; left:14px; bottom:14px; padding:8px 10px; background:#071016d9;
+      border:1px solid var(--line); border-radius:7px; color:var(--muted); font-size:11px; pointer-events:none }
+    .side { display:flex; flex-direction:column; gap:18px; min-width:0 }
+    .metrics { display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:var(--line) }
+    .metric { background:var(--panel); padding:14px 12px }
+    .metric strong { display:block; font-size:22px; color:#f4fafc }
+    .metric span { display:block; font-size:10px; text-transform:uppercase; letter-spacing:.09em; color:var(--muted) }
+    .receiver { padding:13px 15px; display:grid; grid-template-columns:1fr 1fr; gap:9px 15px }
+    .kv span { color:var(--muted); font-size:10px; text-transform:uppercase; letter-spacing:.08em; display:block }
+    .kv strong { font-size:13px; font-weight:550 }
+    .controls { padding:10px 12px; display:flex; gap:9px }
+    input { width:100%; color:var(--text); background:#08131a; border:1px solid var(--line);
+      border-radius:7px; padding:8px 10px; outline:none }
+    input:focus { border-color:#3a8191 }
+    .table-wrap { overflow:auto; max-height:calc(100vh - 460px); min-height:250px }
+    table { width:100%; border-collapse:collapse; font-size:12px }
+    th { position:sticky; top:0; background:#101e27; color:var(--muted); font-size:9px;
+      letter-spacing:.08em; text-transform:uppercase; text-align:left; padding:8px 9px; z-index:2 }
+    td { padding:9px; border-top:1px solid #1b2b35; vertical-align:top }
+    tr[data-bssid] { cursor:pointer }
+    tr[data-bssid]:hover, tr.selected { background:#162731 }
+    .node-name { font-weight:650; max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+    .mac { color:var(--muted); font:10px ui-monospace,Consolas,monospace }
+    .pill { display:inline-block; border:1px solid #375061; border-radius:999px; padding:2px 6px;
+      font-size:9px; letter-spacing:.03em; white-space:nowrap }
+    .pill.ready { color:var(--cyan); border-color:#277568 }
+    .pill.converging { color:var(--amber); border-color:#6d5730 }
+    .pill.weak { color:#d5a7ff; border-color:#62437a }
+    .muted { color:var(--muted) }
+    .warning { padding:10px 13px; border-top:1px solid var(--line); color:#c9d7dd; font-size:11px;
+      background:#101b21 }
+    .error { display:none; padding:10px 14px; background:#481c24; color:#ffd8dc; border-bottom:1px solid #78313c }
+    @media (max-width:980px) {
+      main { grid-template-columns:1fr }
+      .map-wrap { height:58vh; min-height:440px }
+      .table-wrap { max-height:520px }
+    }
+  </style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="mark"></span><h1>SkyCipher Live Localization</h1></div>
+  <div class="top-status"><span id="statusDot" class="dot"></span><span id="statusText">Connecting…</span></div>
+</header>
+<div id="error" class="error"></div>
+<main>
+  <section class="panel">
+    <div class="panel-title"><span>Survey geometry</span><span id="flightId" class="muted">—</span></div>
+    <div class="map-wrap">
+      <canvas id="map"></canvas>
+      <div class="map-note">Relative local grid • circles show modeled confidence radius • estimates are not confirmed coordinates</div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="panel">
+      <div class="metrics">
+        <div class="metric"><strong id="nodeCount">0</strong><span>Nodes</span></div>
+        <div class="metric"><strong id="readyCount">0</strong><span>Ready</span></div>
+        <div class="metric"><strong id="obsCount">0</strong><span>Samples</span></div>
+      </div>
+      <div class="receiver">
+        <div class="kv"><span>Receiver latitude</span><strong id="rxLat">—</strong></div>
+        <div class="kv"><span>Receiver longitude</span><strong id="rxLon">—</strong></div>
+        <div class="kv"><span>Altitude</span><strong id="rxAlt">—</strong></div>
+        <div class="kv"><span>GPS mode</span><strong id="rxMode">—</strong></div>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="panel-title"><span>Wireless nodes</span><span id="updated" class="muted">—</span></div>
+      <div class="controls"><input id="filter" type="search" placeholder="Filter SSID or BSSID" autocomplete="off"></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Node</th><th>RSSI</th><th>Cells</th><th>Estimate</th></tr></thead>
+          <tbody id="nodes"><tr><td colspan="4" class="muted">Waiting for observations…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="warning">“Ready” means the modeled radius met the configured target. Multipath and shadowing can still create larger real-world errors.</div>
+    </section>
+  </aside>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const canvas = $('map'), ctx = canvas.getContext('2d');
+  let state = null, selected = '', filter = '', pollTimer = 0, polling = false;
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const num = (v,d=1) => Number.isFinite(Number(v)) ? Number(v).toFixed(d) : '—';
+  const nodeColor = mac => {
+    let h=0; for (const c of mac) h=(h*31+c.charCodeAt(0))%360;
+    return `hsl(${h} 72% 60%)`;
+  };
+  const projectLocal = (lat,lon,origin) => {
+    const r=6371008.8, rad=Math.PI/180;
+    return {x:(lon-origin.lon)*rad*r*Math.cos(origin.lat*rad), y:(lat-origin.lat)*rad*r};
+  };
+  function resize() {
+    const rect=canvas.getBoundingClientRect(), ratio=window.devicePixelRatio||1;
+    const w=Math.max(1,Math.round(rect.width*ratio)), h=Math.max(1,Math.round(rect.height*ratio));
+    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;ctx.setTransform(ratio,0,0,ratio,0,0)}
+  }
+  function draw() {
+    resize();
+    const w=canvas.clientWidth,h=canvas.clientHeight;
+    ctx.clearRect(0,0,w,h); ctx.fillStyle='#08131a'; ctx.fillRect(0,0,w,h);
+    if(!state) return;
+    const coords=[];
+    for(const p of state.track||[]) if(Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)) coords.push({lat:p.latitude,lon:p.longitude,type:'track'});
+    for(const n of state.nodes||[]) if(Number.isFinite(n.latitude)&&Number.isFinite(n.longitude)) coords.push({lat:n.latitude,lon:n.longitude,type:'node',node:n});
+    if(!coords.length){ctx.fillStyle='#8198a5';ctx.font='14px system-ui';ctx.textAlign='center';ctx.fillText('Waiting for GPS-matched wireless observations',w/2,h/2);return}
+    const origin={lat:coords[0].lat,lon:coords[0].lon};
+    const local=coords.map(p=>({...projectLocal(p.lat,p.lon,origin),...p}));
+    let minX=Math.min(...local.map(p=>p.x)),maxX=Math.max(...local.map(p=>p.x));
+    let minY=Math.min(...local.map(p=>p.y)),maxY=Math.max(...local.map(p=>p.y));
+    for(const p of local){if(p.node&&Number.isFinite(p.node.confidence_radius_m)){const r=Math.min(p.node.confidence_radius_m,500);minX=Math.min(minX,p.x-r);maxX=Math.max(maxX,p.x+r);minY=Math.min(minY,p.y-r);maxY=Math.max(maxY,p.y+r)}}
+    const range=Math.max(maxX-minX,maxY-minY,30), pad=44;
+    const scale=Math.min(Math.max(1,w-pad*2)/range,Math.max(1,h-pad*2)/range);
+    const centerX=(minX+maxX)/2,centerY=(minY+maxY)/2;
+    const sx=x=>w/2+(x-centerX)*scale, sy=y=>h/2-(y-centerY)*scale;
+    const candidates=[1,2,5,10,20,50,100,200,500,1000]; let grid=10;
+    for(const g of candidates){if(g*scale>=52){grid=g;break}}
+    ctx.strokeStyle='#142731';ctx.lineWidth=1;ctx.fillStyle='#58707c';ctx.font='10px ui-monospace';ctx.textAlign='left';
+    const gx0=Math.floor(minX/grid)*grid,gx1=Math.ceil(maxX/grid)*grid,gy0=Math.floor(minY/grid)*grid,gy1=Math.ceil(maxY/grid)*grid;
+    for(let x=gx0;x<=gx1;x+=grid){ctx.beginPath();ctx.moveTo(sx(x),0);ctx.lineTo(sx(x),h);ctx.stroke()}
+    for(let y=gy0;y<=gy1;y+=grid){ctx.beginPath();ctx.moveTo(0,sy(y));ctx.lineTo(w,sy(y));ctx.stroke()}
+    ctx.fillText(`${grid} m grid`,12,20);
+    const track=local.filter(p=>p.type==='track');
+    if(track.length){ctx.strokeStyle='#4e8297';ctx.lineWidth=2;ctx.beginPath();track.forEach((p,i)=>i?ctx.lineTo(sx(p.x),sy(p.y)):ctx.moveTo(sx(p.x),sy(p.y)));ctx.stroke();
+      const p=track[track.length-1];ctx.fillStyle='#e7f0f4';ctx.beginPath();ctx.arc(sx(p.x),sy(p.y),4,0,Math.PI*2);ctx.fill()}
+    for(const p of local.filter(p=>p.type==='node')){
+      const n=p.node,color=nodeColor(n.bssid), active=n.bssid===selected;
+      if(Number.isFinite(n.confidence_radius_m)){const radius=Math.min(n.confidence_radius_m,500);ctx.fillStyle=color.replace(')', ' / 0.09)');ctx.strokeStyle=color;ctx.lineWidth=active?2.5:1;ctx.beginPath();ctx.arc(sx(p.x),sy(p.y),Math.max(3,radius*scale),0,Math.PI*2);ctx.fill();ctx.stroke()}
+      ctx.fillStyle=color;ctx.strokeStyle='#061016';ctx.lineWidth=2;ctx.beginPath();ctx.arc(sx(p.x),sy(p.y),active?7:5,0,Math.PI*2);ctx.fill();ctx.stroke();
+      ctx.fillStyle='#dce9ee';ctx.font=active?'bold 12px system-ui':'11px system-ui';ctx.textAlign='left';ctx.fillText(n.ssid||'Hidden',sx(p.x)+9,sy(p.y)-7);
+    }
+  }
+  function pill(status){
+    const cls=status==='estimate_ready'?'ready':status==='converging'?'converging':'weak';
+    const label={estimate_ready:'Ready',converging:'Converging',geometry_weak:'Weak geometry',collecting:'Collecting'}[status]||status;
+    return `<span class="pill ${cls}">${esc(label)}</span>`;
+  }
+  function render() {
+    if(!state) return;
+    $('flightId').textContent=state.flight_id||'—'; $('nodeCount').textContent=state.summary?.nodes??0;
+    $('readyCount').textContent=state.summary?.estimates_ready??0; $('obsCount').textContent=state.summary?.accepted_observations??0;
+    const updatedAt=new Date(state.updated_at_utc);
+    $('updated').textContent=Number.isNaN(updatedAt.valueOf())?'—':updatedAt.toLocaleTimeString();
+    $('statusText').textContent=state.status==='running'?'Live':state.status; $('statusDot').className=`dot ${state.status}`;
+    const r=state.receiver||{}; $('rxLat').textContent=num(r.latitude,6);$('rxLon').textContent=num(r.longitude,6);
+    $('rxAlt').textContent=Number.isFinite(r.altitude_m)?`${num(r.altitude_m,1)} m`:'—';$('rxMode').textContent=r.gps_mode?`Mode ${r.gps_mode}`:'—';
+    const q=filter.trim().toLowerCase(); const rows=(state.nodes||[]).filter(n=>!q||String(n.bssid||'').toLowerCase().includes(q)||String(n.ssid||'hidden').toLowerCase().includes(q));
+    $('nodes').innerHTML=rows.length?rows.map(n=>`<tr data-bssid="${esc(n.bssid)}" class="${n.bssid===selected?'selected':''}">
+      <td><div class="node-name">${esc(n.ssid||'Hidden network')}</div><div class="mac">${esc(n.bssid)} · ${esc(n.frequency_mhz||'—')} MHz</div></td>
+      <td><strong>${num(n.last_rssi_dbm,0)}</strong><div class="muted">${n.sample_count} frames</div></td>
+      <td><strong>${n.spatial_cells}</strong><div class="muted">${num(n.geometry_minor_span_m,0)} m minor</div></td>
+      <td>${pill(n.status)}<div class="muted">${Number.isFinite(n.confidence_radius_m)?`±${num(n.confidence_radius_m,0)} m`:'no radius'}</div></td></tr>`).join(''):
+      '<tr><td colspan="4" class="muted">No matching nodes.</td></tr>';
+    draw();
+  }
+  async function poll(){
+    if(polling)return;
+    polling=true;
+    const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),4000);
+    try{const response=await fetch('/api/state',{cache:'no-store',signal:controller.signal});if(!response.ok)throw new Error(`HTTP ${response.status}`);state=await response.json();$('error').style.display='none';render()}
+    catch(error){$('error').textContent=`Live data unavailable: ${error.name==='AbortError'?'request timed out':error.message}`;$('error').style.display='block';$('statusText').textContent='Disconnected';$('statusDot').className='dot failed'}
+    finally{clearTimeout(timeout);polling=false;pollTimer=setTimeout(poll,document.hidden?5000:1000)}
+  }
+  $('filter').addEventListener('input',e=>{filter=e.target.value;render()});
+  $('nodes').addEventListener('click',event=>{const row=event.target.closest('tr[data-bssid]');if(!row)return;selected=selected===row.dataset.bssid?'':row.dataset.bssid;render()});
+  window.addEventListener('resize',draw);
+  document.addEventListener('visibilitychange',()=>{clearTimeout(pollTimer);poll()});
+  poll();
+})();
+</script>
+</body>
+</html>

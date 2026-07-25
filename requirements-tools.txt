@@ -1,0 +1,5 @@
+# The flight pipeline itself has no third-party Python dependencies.
+# These packages support only tools/gps_listener.py and tools/video_hud.py.
+numpy>=1.24,<3
+moviepy>=1.0.3,<2
+pyserial>=3.5,<4

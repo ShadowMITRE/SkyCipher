@@ -1,0 +1,57 @@
+# Python caches and local environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+
+# Editors and operating systems
+.idea/
+.vscode/
+.agents/
+.codex/
+.DS_Store
+Thumbs.db
+*~
+
+# SkyCipher runtime state and derived flight artifacts
+skynet_logs/
+skynetscrape.log
+.skynetscrape_done
+.skycipher_rssi_probe.pcapng
+flight_*.pcapng
+flight_*_channels.csv
+flight_*_telemetry.ndjson
+flight_*_gps_status.json
+flight_*_observations.csv
+flight_*_observations.geojson
+flight_*_live_frames.tsv
+flight_*_live_observations.ndjson
+flight_*_live_state.json
+.*_gps_ready.json
+.*_live_ready.json
+.*.tmp
+
+# Raw evidence and large editable media should be archived outside Git history.
+*.pcap
+*.pcapng
+*.cap
+*.mp4
+*.psd
+
+# Local research material and location-bearing sample data are intentionally
+# excluded from a public source repository. Review and sanitize before forcing
+# any of these files into Git.
+BootConProject.docx
+BootCon2025 Notes.txt
+BootCon_Programming.txt
+from moviepy.editor import VideoFil.txt
+SRT_to_CSV.txt
+DJI_0172.*
+capture.csv
+merged-for-heatmap.json
+Screenshot_*.jpg
