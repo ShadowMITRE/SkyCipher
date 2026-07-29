@@ -114,25 +114,33 @@
   </aside>
 </main>
 <script>
+// Keep dashboard state and implementation details out of the global namespace.
 (() => {
+  // Resolve a dashboard element by its HTML id.
   const $ = id => document.getElementById(id);
   const canvas = $('map'), ctx = canvas.getContext('2d');
   let state = null, selected = '', filter = '', pollTimer = 0, polling = false;
+  // Escape values before inserting them into HTML generated from live telemetry.
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  // Format finite numeric values for display, or return a placeholder.
   const num = (v,d=1) => Number.isFinite(Number(v)) ? Number(v).toFixed(d) : '—';
+  // Derive a stable display color from a node's MAC address.
   const nodeColor = mac => {
     let h=0; for (const c of mac) h=(h*31+c.charCodeAt(0))%360;
     return `hsl(${h} 72% 60%)`;
   };
+  // Project latitude and longitude into local meter offsets around an origin.
   const projectLocal = (lat,lon,origin) => {
     const r=6371008.8, rad=Math.PI/180;
     return {x:(lon-origin.lon)*rad*r*Math.cos(origin.lat*rad), y:(lat-origin.lat)*rad*r};
   };
+  // Match the canvas backing resolution to its CSS size and display density.
   function resize() {
     const rect=canvas.getBoundingClientRect(), ratio=window.devicePixelRatio||1;
     const w=Math.max(1,Math.round(rect.width*ratio)), h=Math.max(1,Math.round(rect.height*ratio));
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;ctx.setTransform(ratio,0,0,ratio,0,0)}
   }
+  // Draw the flight track, node estimates, and uncertainty circles on the map.
   function draw() {
     resize();
     const w=canvas.clientWidth,h=canvas.clientHeight;
@@ -150,6 +158,7 @@
     const range=Math.max(maxX-minX,maxY-minY,30), pad=44;
     const scale=Math.min(Math.max(1,w-pad*2)/range,Math.max(1,h-pad*2)/range);
     const centerX=(minX+maxX)/2,centerY=(minY+maxY)/2;
+    // Convert local meter coordinates into canvas pixel coordinates.
     const sx=x=>w/2+(x-centerX)*scale, sy=y=>h/2-(y-centerY)*scale;
     const candidates=[1,2,5,10,20,50,100,200,500,1000]; let grid=10;
     for(const g of candidates){if(g*scale>=52){grid=g;break}}
@@ -168,11 +177,13 @@
       ctx.fillStyle='#dce9ee';ctx.font=active?'bold 12px system-ui':'11px system-ui';ctx.textAlign='left';ctx.fillText(n.ssid||'Hidden',sx(p.x)+9,sy(p.y)-7);
     }
   }
+  // Build escaped status-badge markup for a node or service state.
   function pill(status){
     const cls=status==='estimate_ready'?'ready':status==='converging'?'converging':'weak';
     const label={estimate_ready:'Ready',converging:'Converging',geometry_weak:'Weak geometry',collecting:'Collecting'}[status]||status;
     return `<span class="pill ${cls}">${esc(label)}</span>`;
   }
+  // Refresh the dashboard DOM and map from the most recently fetched state.
   function render() {
     if(!state) return;
     $('flightId').textContent=state.flight_id||'—'; $('nodeCount').textContent=state.summary?.nodes??0;
@@ -191,6 +202,7 @@
       '<tr><td colspan="4" class="muted">No matching nodes.</td></tr>';
     draw();
   }
+  // Fetch current localization state, retaining the last view across transient errors.
   async function poll(){
     if(polling)return;
     polling=true;
@@ -199,9 +211,13 @@
     catch(error){$('error').textContent=`Live data unavailable: ${error.name==='AbortError'?'request timed out':error.message}`;$('error').style.display='block';$('statusText').textContent='Disconnected';$('statusDot').className='dot failed'}
     finally{clearTimeout(timeout);polling=false;pollTimer=setTimeout(poll,document.hidden?5000:1000)}
   }
+  // Apply the text filter immediately as the operator types.
   $('filter').addEventListener('input',e=>{filter=e.target.value;render()});
+  // Select a node row so its estimate is emphasized on the map.
   $('nodes').addEventListener('click',event=>{const row=event.target.closest('tr[data-bssid]');if(!row)return;selected=selected===row.dataset.bssid?'':row.dataset.bssid;render()});
+  // Redraw the map whenever the browser changes the canvas dimensions.
   window.addEventListener('resize',draw);
+  // Restart polling promptly when tab visibility changes.
   document.addEventListener('visibilitychange',()=>{clearTimeout(pollTimer);poll()});
   poll();
 })();

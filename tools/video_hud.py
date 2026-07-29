@@ -9,6 +9,7 @@ import sys
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build CLI options for the source, destination, overlay, and codec."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
     parser.add_argument("output", type=Path)
@@ -18,6 +19,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
+    """Render the SkyCipher HUD treatment while preserving the source video."""
     args = build_parser().parse_args()
     if not 0.0 <= args.opacity <= 1.0:
         print("Video render failed: --opacity must be between zero and one", file=sys.stderr)
@@ -34,6 +36,7 @@ def main() -> int:
         return 1
 
     def draw_reticle(get_frame, time_seconds):
+        """Tint the reticle area and crosshairs on one decoded video frame."""
         frame = get_frame(time_seconds).copy()
         height, width = frame.shape[:2]
         center_x, center_y = width // 2, height // 2

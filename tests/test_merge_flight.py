@@ -16,10 +16,12 @@ import merge_flight
 
 
 def utc(epoch):
+    """Convert a Unix epoch value to the timestamp format used by test fixtures."""
     return datetime.fromtimestamp(epoch, timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def fix(epoch, lat, lon, altitude):
+    """Build a representative GPS fix envelope for merge tests."""
     timestamp = utc(epoch)
     return merge_flight.Fix(
         timestamp=epoch,
@@ -38,6 +40,7 @@ def fix(epoch, lat, lon, altitude):
 
 class MatchFixTests(unittest.TestCase):
     def test_interpolates_position_altitude_and_error_estimates(self):
+        """Verify observations interpolate position, altitude, and GPS uncertainty."""
         matched = merge_flight.match_fix(
             101.0,
             [fix(100.0, 40.0, -112.0, 100.0), fix(102.0, 42.0, -110.0, 120.0)],
@@ -52,6 +55,7 @@ class MatchFixTests(unittest.TestCase):
         self.assertEqual(matched["telemetry_span_seconds"], 2.0)
 
     def test_rejects_fix_outside_time_bound(self):
+        """Verify observations too far from a GPS fix remain unmatched."""
         matched = merge_flight.match_fix(
             110.0,
             [fix(100.0, 40.0, -112.0, 100.0)],
@@ -62,6 +66,7 @@ class MatchFixTests(unittest.TestCase):
         self.assertEqual(matched["match_method"], "unmatched")
 
     def test_rejects_fractional_integers_and_naive_timestamps(self):
+        """Verify input parsing rejects fractional integers and naive timestamps."""
         self.assertIsNone(merge_flight.optional_int("2.5"))
         with self.assertRaisesRegex(ValueError, "UTC offset"):
             merge_flight.parse_iso("2026-07-14T12:00:00")
@@ -70,6 +75,7 @@ class MatchFixTests(unittest.TestCase):
 class ExtractionTests(unittest.TestCase):
     @patch("merge_flight.subprocess.Popen")
     def test_extracts_beacon_fields_with_tshark(self, popen):
+        """Verify tshark output is normalized into wireless observation fields."""
         header = ",".join(f'"{field}"' for field in merge_flight.TSHARK_FIELDS)
         row = '"7","100.25","8","AA:BB:CC:DD:EE:FF","AA:BB:CC:DD:EE:FF","Cafe WiFi","2412","-47"'
         process = MagicMock()
@@ -90,6 +96,7 @@ class ExtractionTests(unittest.TestCase):
 
 class OutputTests(unittest.TestCase):
     def test_writes_and_validates_csv_and_geojson(self):
+        """Verify merged observations produce valid CSV and GeoJSON artifacts."""
         observations = [
             {
                 "frame_number": "1",
@@ -133,6 +140,7 @@ class OutputTests(unittest.TestCase):
             self.assertEqual(geojson["features"][0]["geometry"]["coordinates"], [-111.9, 40.1, 101.0])
 
     def test_missing_rssi_is_flagged_and_fails_rate_threshold(self):
+        """Verify missing RSSI values are flagged and can fail quality thresholds."""
         observations = [
             {
                 "frame_number": "1",
@@ -163,6 +171,7 @@ class OutputTests(unittest.TestCase):
                 merge_flight.validate_outputs(csv_path, geojson_path, 0.95)
 
     def test_quality_failure_does_not_publish_partial_outputs(self):
+        """Verify failed quality checks do not publish partial output artifacts."""
         rows = merge_flight.merge_observations(
             [
                 {

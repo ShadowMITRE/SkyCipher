@@ -11,6 +11,7 @@ until the user explicitly approves the next item.
 | 4 | Build one reproducible GPS/telemetry pipeline | Complete; Pi/GPS bench validation required | Implemented 2026-07-14 |
 | 5 | Implement and test the wireless/GPS merge process | Complete; Pi flight validation required | Implemented 2026-07-14 |
 | 6 | Implement live RSSI-based wireless-node localization | Complete; calibrated Pi flight validation required | Implemented 2026-07-14 |
+| 7 | Add complete per-flight diagnostics | Complete; Pi failure-injection validation required | Implemented 2026-07-25 |
 
 ## Item 1 completion record
 
@@ -125,7 +126,27 @@ until the user explicitly approves the next item.
   tests with stricter coordinate/timestamp validation, atomic output-gate
   coverage, out-of-order frame handling, and utility coverage.
 
+## Item 7 completion record
+
+- Assigned the flight identifier before dependency, configuration, interface,
+  and radio preflight so unsuccessful attempts remain independently traceable.
+- Added a per-flight console log containing the complete stdout/stderr stream
+  while preserving the cumulative legacy log.
+- Added a durable NDJSON event stream with timestamped stage transitions,
+  passes, warnings, and failures.
+- Added a versioned final diagnostic JSON report containing the result, failed
+  stage, primary error, exit code, exact configuration, initial/final
+  host/software/network/service/thermal snapshots, cleanup outcomes, and
+  artifact inventory.
+- Added SHA-256 hashes for immutable flight evidence and a validation command
+  that can optionally recheck every recorded hash.
+- Prevented creation of the completion lock unless diagnostic finalization
+  succeeds; interruption and ordinary failure paths finalize after cleanup.
+- Added three diagnostic tests, including a Linux integration test proving that
+  an early missing-TShark failure still produces a final diagnostic bundle.
+
 ## Current gate
 
-All six approved software punch-list items are implemented. Raspberry Pi bench,
-calibration, and flight validation remains required before operational use.
+All seven approved software punch-list items are implemented. Raspberry Pi
+bench, failure-injection, calibration, and flight validation remain required
+before operational use.

@@ -22,7 +22,7 @@ nodes are independently surveyed, and the crew agrees on abort criteria.
 
 ## 2. Static and bench validation
 
-1. Run the 25 automated tests, Python compilation, and `bash -n skyscrape.sh`.
+1. Run the 28 automated tests, Python compilation, and `bash -n skyscrape.sh`.
 2. Verify `wlan0` carries management traffic and `wlan1` is the capture adapter.
 3. Confirm every configured frequency is enabled under the current regulatory
    domain and that each tune command succeeds.
@@ -71,7 +71,9 @@ Immediate abort criteria:
 ## 5. Post-flight evidence checks
 
 - Preserve the raw PCAPNG, telemetry NDJSON, channel CSV, logs, live history,
-  final state, merged CSV, and GeoJSON as one immutable flight set.
+  final state, diagnostics, merged CSV, and GeoJSON as one immutable flight set.
+- Confirm the per-flight diagnostic report is final, identifies the correct
+  outcome/stage, and inventories every artifact that survived the attempt.
 - Run `gps_logger.py validate` and `merge_flight.py validate` independently.
 - Confirm artifact flight IDs agree, timestamps are ordered, CSV and GeoJSON
   counts match, coordinates are in range, and no temporary files remain.

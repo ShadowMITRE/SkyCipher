@@ -87,6 +87,7 @@ class Hop:
 
 
 def optional_float(value: Any) -> float | None:
+    """Convert a finite numeric value to float or return ``None``."""
     if value in (None, ""):
         return None
     try:
@@ -97,6 +98,7 @@ def optional_float(value: Any) -> float | None:
 
 
 def optional_int(value: Any) -> int | None:
+    """Convert an exact integer value to int or return ``None``."""
     number = optional_float(value)
     if number is None or not number.is_integer():
         return None
@@ -104,6 +106,7 @@ def optional_int(value: Any) -> int | None:
 
 
 def parse_iso(value: str) -> float:
+    """Parse an offset-aware ISO 8601 timestamp and return Unix seconds."""
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError("timestamp must include a UTC offset")
@@ -111,18 +114,21 @@ def parse_iso(value: str) -> float:
 
 
 def epoch_to_utc(value: float) -> str:
+    """Format Unix seconds as a microsecond-resolution UTC timestamp."""
     return datetime.fromtimestamp(value, timezone.utc).isoformat(timespec="microseconds").replace(
         "+00:00", "Z"
     )
 
 
 def compact_float(value: float | None, digits: int = 6) -> str:
+    """Format an optional float compactly for deterministic text output."""
     if value is None:
         return ""
     return f"{value:.{digits}f}".rstrip("0").rstrip(".")
 
 
 def select_altitude(message: dict[str, Any]) -> tuple[float | None, str]:
+    """Select the preferred GPSD altitude and identify its reference field."""
     for field, reference in ALTITUDE_FIELDS:
         value = optional_float(message.get(field))
         if value is not None:
@@ -165,6 +171,7 @@ def _timestamp_index(
 
 
 def load_fixes(path: Path, min_mode: int, time_source: str) -> list[Fix]:
+    """Load validated position fixes from versioned telemetry NDJSON."""
     fixes: list[Fix] = []
     with path.open("r", encoding="utf-8") as handle:
         for line_number, line in enumerate(handle, start=1):
@@ -225,6 +232,7 @@ def load_fixes(path: Path, min_mode: int, time_source: str) -> list[Fix]:
 
 
 def load_hops(path: Path | None) -> list[Hop]:
+    """Load and chronologically order the optional channel-hop history."""
     if path is None:
         return []
     hops: list[Hop] = []
@@ -248,6 +256,7 @@ def load_hops(path: Path | None) -> list[Hop]:
 
 
 def extract_wireless(pcapng: Path, tshark: str) -> list[dict[str, Any]]:
+    """Stream beacon and probe-response observations from PCAPNG through TShark."""
     command = [
         tshark,
         "-r",
@@ -325,12 +334,14 @@ def extract_wireless(pcapng: Path, tshark: str) -> list[dict[str, Any]]:
 
 
 def interpolate_optional(first: float | None, second: float | None, ratio: float) -> float | None:
+    """Interpolate optional measurements, falling back to either available value."""
     if first is not None and second is not None:
         return first + (second - first) * ratio
     return first if first is not None else second
 
 
 def fix_payload(fix: Fix, method: str, delta: float) -> dict[str, Any]:
+    """Convert one matched fix into normalized merge fields."""
     return {
         "telemetry_match": True,
         "match_method": method,
@@ -351,6 +362,7 @@ def fix_payload(fix: Fix, method: str, delta: float) -> dict[str, Any]:
 
 
 def match_fix(timestamp: float, fixes: list[Fix], max_delta: float) -> dict[str, Any]:
+    """Match a packet time to an exact, interpolated, nearest, or absent GPS fix."""
     index = _timestamp_index(fixes, timestamp)
     before = fixes[index - 1] if index > 0 else None
     after = fixes[index] if index < len(fixes) else None
@@ -414,6 +426,7 @@ def match_fix(timestamp: float, fixes: list[Fix], max_delta: float) -> dict[str,
 
 
 def match_hop(timestamp: float, hops: list[Hop]) -> tuple[int | None, float | None]:
+    """Return the most recent planned frequency and its age at packet time."""
     if not hops:
         return None, None
     index = _timestamp_index(hops, timestamp, right=True) - 1
@@ -430,6 +443,7 @@ def merge_observations(
     max_delta: float,
     flight_id: str,
 ) -> list[dict[str, str]]:
+    """Fuse wireless observations with GPS and channel history into output rows."""
     rows: list[dict[str, str]] = []
     for observation in observations:
         timestamp = float(observation["timestamp"])
@@ -495,6 +509,7 @@ def merge_observations(
 
 
 def output_statistics(rows: list[dict[str, str]]) -> dict[str, Any]:
+    """Summarize output quality and usable-observation coverage."""
     total = len(rows)
     usable = sum(row["usable"] == "true" for row in rows)
     telemetry_matches = sum(row["telemetry_match"] == "true" for row in rows)
@@ -511,6 +526,7 @@ def output_statistics(rows: list[dict[str, str]]) -> dict[str, Any]:
 
 
 def atomic_output_path(path: Path) -> Path:
+    """Return a temporary sibling path while enforcing overwrite protection."""
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         raise FileExistsError(f"refusing to overwrite existing output: {path}")
@@ -528,6 +544,7 @@ def write_outputs(
     source_names: dict[str, str],
     min_usable_rate: float | None = None,
 ) -> dict[str, Any]:
+    """Write and validate CSV and GeoJSON as an all-or-nothing output pair."""
     csv_temp = atomic_output_path(csv_path)
     geojson_temp = atomic_output_path(geojson_path)
     try:
@@ -604,6 +621,7 @@ def write_outputs(
 
 
 def validate_outputs(csv_path: Path, geojson_path: Path, min_usable_rate: float) -> dict[str, Any]:
+    """Cross-check CSV and GeoJSON structure, counts, coordinates, and quality."""
     with csv_path.open("r", encoding="utf-8", newline="") as handle:
         reader = csv.DictReader(handle)
         if reader.fieldnames != list(CSV_FIELDS):
@@ -671,6 +689,7 @@ def validate_outputs(csv_path: Path, geojson_path: Path, min_usable_rate: float)
 
 
 def merge_command(args: argparse.Namespace) -> int:
+    """Execute extraction, telemetry fusion, publication, and validation."""
     try:
         pcapng = Path(args.pcapng)
         telemetry = Path(args.telemetry)
@@ -704,6 +723,7 @@ def merge_command(args: argparse.Namespace) -> int:
 
 
 def validate_command(args: argparse.Namespace) -> int:
+    """Validate existing merged outputs and print a JSON summary."""
     try:
         statistics = validate_outputs(
             Path(args.csv_input), Path(args.geojson_input), args.min_usable_rate
@@ -716,6 +736,7 @@ def validate_command(args: argparse.Namespace) -> int:
 
 
 def positive_float(value: str) -> float:
+    """Parse an argparse value that must be a positive finite number."""
     result = float(value)
     if not math.isfinite(result) or result <= 0:
         raise argparse.ArgumentTypeError("must be a positive finite number")
@@ -723,6 +744,7 @@ def positive_float(value: str) -> float:
 
 
 def rate(value: str) -> float:
+    """Parse an argparse fraction constrained from zero through one."""
     result = float(value)
     if not math.isfinite(result) or not 0 <= result <= 1:
         raise argparse.ArgumentTypeError("must be between 0 and 1")
@@ -730,6 +752,7 @@ def rate(value: str) -> float:
 
 
 def min_mode(value: str) -> int:
+    """Parse the minimum GPS fix mode, restricted to GPSD modes 2 and 3."""
     result = int(value)
     if result not in (2, 3):
         raise argparse.ArgumentTypeError("must be 2 or 3")
@@ -737,6 +760,7 @@ def min_mode(value: str) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build merge and validation subcommands for the flight-processing CLI."""
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -763,6 +787,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
+    """Parse arguments and dispatch the selected merge operation."""
     args = build_parser().parse_args()
     return args.handler(args)
 

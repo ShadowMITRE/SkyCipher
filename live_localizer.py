@@ -40,12 +40,14 @@ TSHARK_LIVE_FIELDS = (
 
 
 def utc_now() -> str:
+    """Return the current UTC time in millisecond-resolution ISO 8601 form."""
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace(
         "+00:00", "Z"
     )
 
 
 def atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
+    """Durably replace a JSON state file without exposing partial content."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.tmp")
     with temporary.open("w", encoding="utf-8", newline="\n") as handle:
@@ -57,10 +59,12 @@ def atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
 
 
 def optional_float(value: Any) -> float | None:
+    """Delegate finite optional-float parsing to the merger's shared rules."""
     return merge_flight.optional_float(value)
 
 
 def optional_int(value: Any) -> int | None:
+    """Delegate exact optional-integer parsing to the merger's shared rules."""
     return merge_flight.optional_int(value)
 
 
@@ -72,10 +76,12 @@ def clean_first(value: Any) -> str:
 
 
 def normalize_bssid(value: Any) -> str:
+    """Normalize the first TShark BSSID occurrence as a unicast MAC address."""
     return merge_flight.normalize_mac(clean_first(value))
 
 
 def parse_live_row(row: dict[str, str]) -> dict[str, Any] | None:
+    """Parse one TShark TSV row into a usable management-frame observation."""
     timestamp = optional_float(row.get("frame.time_epoch"))
     rssi = optional_float(row.get("radiotap.dbm_antsignal"))
     frequency = optional_int(row.get("radiotap.channel.freq"))
@@ -107,10 +113,12 @@ def parse_live_row(row: dict[str, str]) -> dict[str, Any] | None:
 
 
 def select_altitude(message: dict[str, Any]) -> tuple[float | None, str]:
+    """Select altitude using the same preference order as post-flight merging."""
     return merge_flight.select_altitude(message)
 
 
 def parse_fix_envelope(envelope: dict[str, Any], min_mode: int) -> merge_flight.Fix | None:
+    """Convert a valid telemetry envelope into a timestamped localization fix."""
     if envelope.get("schema") != merge_flight.TELEMETRY_SCHEMA:
         return None
     message = envelope.get("gpsd")
@@ -171,6 +179,7 @@ class CellAggregate:
 
     @classmethod
     def create(cls, maximum: int) -> "CellAggregate":
+        """Create a cell aggregate with a bounded sample history."""
         return cls(samples=deque(maxlen=maximum))
 
     def add(
@@ -181,9 +190,11 @@ class CellAggregate:
         rssi: float,
         gps_error: float | None,
     ) -> None:
+        """Add one positioned RSSI sample to this spatial cell."""
         self.samples.append((x, y, altitude, rssi, gps_error))
 
     def summary(self) -> tuple[float, float, float | None, float, float | None]:
+        """Reduce cell samples to mean position and median radio/GPS values."""
         x = statistics.fmean(sample[0] for sample in self.samples)
         y = statistics.fmean(sample[1] for sample in self.samples)
         altitudes = [sample[2] for sample in self.samples if sample[2] is not None]
@@ -219,6 +230,7 @@ class NodeTracker:
         altitude: float | None,
         gps_error: float | None,
     ) -> None:
+        """Update node metadata and its bounded aggregate for the sample's cell."""
         timestamp = float(observation["timestamp"])
         rssi = float(observation["rssi_dbm"])
         if self.sample_count == 0:
@@ -247,6 +259,7 @@ class NodeTracker:
         list[tuple[float, float, float | None, float, float]],
         list[float],
     ]:
+        """Return per-cell estimator points and the available GPS error values."""
         points: list[tuple[float, float, float | None, float, float]] = []
         gps_errors: list[float] = []
         for cell in self.cells.values():
@@ -259,10 +272,12 @@ class NodeTracker:
         return points, gps_errors
 
     def points(self) -> list[tuple[float, float, float | None, float, float]]:
+        """Return only the summarized estimator points for this node."""
         return self.summarized_points()[0]
 
 
 def weighted_mean(values: list[float], weights: list[float]) -> float:
+    """Calculate a weighted arithmetic mean for parallel value and weight lists."""
     total = sum(weights)
     return sum(value * weight for value, weight in zip(values, weights)) / total
 
@@ -270,6 +285,7 @@ def weighted_mean(values: list[float], weights: list[float]) -> float:
 def geometry_spans(
     points: list[tuple[float, float, float | None, float, float]],
 ) -> tuple[float, float]:
+    """Estimate major and minor spatial spans from weighted sample covariance."""
     weights = [point[4] for point in points]
     xs = [point[0] for point in points]
     ys = [point[1] for point in points]
@@ -292,6 +308,7 @@ def geometry_spans(
 def preliminary_centroid(
     points: list[tuple[float, float, float | None, float, float]],
 ) -> tuple[float, float]:
+    """Estimate an initial node center biased toward stronger observations."""
     strongest = max(point[3] for point in points)
     weights = [point[4] * math.exp((point[3] - strongest) / 6.0) for point in points]
     return (
@@ -306,6 +323,7 @@ def candidate_score(
     candidate_y: float,
     config: EstimatorConfig,
 ) -> tuple[float, float, float]:
+    """Score one candidate location with a robust fitted log-distance model."""
     log_distances: list[float] = []
     rssis: list[float] = []
     weights: list[float] = []
@@ -350,6 +368,7 @@ def candidate_score(
 
 
 def grid_values(low: float, high: float, count: int) -> list[float]:
+    """Generate evenly spaced inclusive coordinates for grid search."""
     if count <= 1 or high <= low:
         return [(low + high) / 2.0]
     step = (high - low) / (count - 1)
@@ -362,6 +381,7 @@ def search_grid(
     y_values: list[float],
     config: EstimatorConfig,
 ) -> tuple[float, float, float, float, float]:
+    """Search candidate coordinates and return the lowest-cost fitted model."""
     best = (math.inf, 0.0, 0.0, 0.0, 0.0)
     for x in x_values:
         for y in y_values:
@@ -372,6 +392,7 @@ def search_grid(
 
 
 def estimate_node(tracker: NodeTracker, config: EstimatorConfig) -> dict[str, Any]:
+    """Estimate node position, model quality, geometry state, and confidence."""
     all_points, gps_errors = tracker.summarized_points()
     points = all_points
     if len(all_points) > config.max_estimator_cells:
@@ -483,6 +504,7 @@ class LocalizerEngine:
         ignored_bssids: set[str],
         history_output: Path,
     ) -> None:
+        """Initialize bounded live state and create the append-only history file."""
         self.flight_id = flight_id
         self.config = config
         self.max_gps_delta = max_gps_delta
@@ -511,6 +533,7 @@ class LocalizerEngine:
         self.history = history_output.open("x", encoding="utf-8", newline="\n")
 
     def close(self) -> None:
+        """Flush, synchronize, and close the live observation history once."""
         with self.lock:
             if self.history.closed:
                 return
@@ -532,6 +555,7 @@ class LocalizerEngine:
         self._history_last_sync = now
 
     def add_fix(self, fix: merge_flight.Fix) -> None:
+        """Insert a GPS fix in timestamp order and extend the receiver track."""
         with self.lock:
             if self.fixes and fix.timestamp < self.fixes[-1].timestamp:
                 combined = list(self.fixes) + [fix]
@@ -551,16 +575,19 @@ class LocalizerEngine:
                 )
 
     def queue_observation(self, observation: dict[str, Any]) -> None:
+        """Queue a wireless observation until sufficiently late GPS data arrives."""
         with self.lock:
             self.pending.append((time.monotonic(), observation))
 
     def note_input_row(self, rate_limited: bool = False) -> None:
+        """Count an input row and whether per-BSSID rate limiting suppressed it."""
         with self.lock:
             self.total_rows += 1
             if rate_limited:
                 self.rate_limited_rows += 1
 
     def process_pending(self, delay_seconds: float, flush: bool = False) -> None:
+        """Process queued observations after the fusion delay or during final flush."""
         ready: list[dict[str, Any]] = []
         with self.lock:
             now = time.monotonic()
@@ -570,11 +597,13 @@ class LocalizerEngine:
             self.process_observation(observation)
 
     def _set_origin(self, latitude: float, longitude: float) -> None:
+        """Set the local tangent-plane origin once from the first accepted fix."""
         if self.origin_lat is None or self.origin_lon is None:
             self.origin_lat = latitude
             self.origin_lon = longitude
 
     def to_xy(self, latitude: float, longitude: float) -> tuple[float, float]:
+        """Project latitude and longitude into local east/north meter offsets."""
         assert self.origin_lat is not None and self.origin_lon is not None
         x = (
             math.radians(longitude - self.origin_lon)
@@ -585,6 +614,7 @@ class LocalizerEngine:
         return x, y
 
     def to_latlon(self, x: float, y: float) -> tuple[float, float]:
+        """Convert local meter offsets back to latitude and longitude."""
         assert self.origin_lat is not None and self.origin_lon is not None
         latitude = self.origin_lat + math.degrees(y / EARTH_RADIUS_M)
         longitude = self.origin_lon + math.degrees(
@@ -593,6 +623,7 @@ class LocalizerEngine:
         return latitude, longitude
 
     def process_observation(self, observation: dict[str, Any]) -> None:
+        """Fuse one observation with GPS, update its node, and append history."""
         with self.lock:
             reason = ""
             bssid = str(observation["bssid"])
@@ -656,6 +687,7 @@ class LocalizerEngine:
             self._sync_history_if_due()
 
     def recompute_due(self, interval_seconds: float, force: bool = False) -> None:
+        """Re-estimate dirty nodes whose calculation interval has elapsed."""
         now = time.monotonic()
         with self.lock:
             for tracker in self.nodes.values():
@@ -668,6 +700,7 @@ class LocalizerEngine:
                 tracker.dirty = False
 
     def snapshot(self) -> dict[str, Any]:
+        """Build a thread-safe dashboard snapshot of receiver and node state."""
         with self.lock:
             node_rows: list[dict[str, Any]] = []
             for tracker in self.nodes.values():
@@ -762,6 +795,7 @@ def follow_lines(
     callback: Callable[[str], None],
     error_callback: Callable[[Exception], None],
 ) -> None:
+    """Tail complete appended lines until stopped and report follower failures."""
     try:
         while not stop_event.is_set() and not path.exists():
             stop_event.wait(0.1)
@@ -785,7 +819,9 @@ def follow_lines(
 
 
 def telemetry_callback(engine: LocalizerEngine, min_mode: int) -> Callable[[str], None]:
+    """Build a line callback that parses telemetry and feeds valid fixes."""
     def handle(line: str) -> None:
+        """Parse one NDJSON telemetry line and add its usable fix."""
         try:
             envelope = json.loads(line)
         except json.JSONDecodeError:
@@ -800,12 +836,14 @@ def telemetry_callback(engine: LocalizerEngine, min_mode: int) -> Callable[[str]
 
 class LiveTsvParser:
     def __init__(self, engine: LocalizerEngine, minimum_interval: float = 0.2) -> None:
+        """Initialize TSV header state and per-BSSID sampling watermarks."""
         self.engine = engine
         self.minimum_interval = minimum_interval
         self.fieldnames: list[str] | None = None
         self.last_queued_by_bssid: dict[str, float] = {}
 
     def __call__(self, line: str) -> None:
+        """Consume a TShark TSV header or queue one rate-limited observation."""
         values = next(csv.reader([line], delimiter="\t", quotechar='"'))
         if self.fieldnames is None:
             normalized = [value.strip() for value in values]
@@ -832,10 +870,12 @@ class LiveTsvParser:
 
 
 def make_handler(engine: LocalizerEngine, dashboard: bytes) -> type[BaseHTTPRequestHandler]:
+    """Create an HTTP handler bound to the current engine and dashboard bytes."""
     class Handler(BaseHTTPRequestHandler):
         server_version = "SkyCipherLive/1"
 
         def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
+            """Serve the dashboard, state API, health response, or a 404."""
             path = urlsplit(self.path).path
             if path == "/":
                 self.send_response(200)
@@ -874,12 +914,14 @@ def make_handler(engine: LocalizerEngine, dashboard: bytes) -> type[BaseHTTPRequ
             self.send_error(404)
 
         def log_message(self, format_string: str, *values: Any) -> None:
+            """Suppress default request logging because flight logs are managed elsewhere."""
             return
 
     return Handler
 
 
 def run_server(args: argparse.Namespace) -> int:
+    """Run file followers, estimator processing, state publication, and HTTP serving."""
     stop_event = threading.Event()
     state_output = Path(args.state_output)
     ready_file = Path(args.ready_file)
@@ -902,6 +944,7 @@ def run_server(args: argparse.Namespace) -> int:
     )
 
     def request_stop(_signum: int, _frame: Any) -> None:
+        """Translate process termination signals into cooperative shutdown."""
         stop_event.set()
 
     signal.signal(signal.SIGINT, request_stop)
@@ -910,6 +953,7 @@ def run_server(args: argparse.Namespace) -> int:
     follower_errors: deque[Exception] = deque()
 
     def report_error(error: Exception) -> None:
+        """Capture a follower failure and request coordinated service shutdown."""
         follower_errors.append(error)
         stop_event.set()
 
@@ -1005,6 +1049,7 @@ def run_server(args: argparse.Namespace) -> int:
 
 
 def positive_float(value: str) -> float:
+    """Parse an argparse value that must be a positive finite number."""
     parsed = float(value)
     if not math.isfinite(parsed) or parsed <= 0:
         raise argparse.ArgumentTypeError("must be a positive finite number")
@@ -1012,6 +1057,7 @@ def positive_float(value: str) -> float:
 
 
 def nonnegative_float(value: str) -> float:
+    """Parse an argparse value that must be a nonnegative finite number."""
     parsed = float(value)
     if not math.isfinite(parsed) or parsed < 0:
         raise argparse.ArgumentTypeError("must be a nonnegative finite number")
@@ -1019,6 +1065,7 @@ def nonnegative_float(value: str) -> float:
 
 
 def finite_float(value: str) -> float:
+    """Parse an argparse value that must be finite."""
     parsed = float(value)
     if not math.isfinite(parsed):
         raise argparse.ArgumentTypeError("must be finite")
@@ -1026,6 +1073,7 @@ def finite_float(value: str) -> float:
 
 
 def positive_int(value: str) -> int:
+    """Parse an argparse value that must be a positive integer."""
     parsed = int(value)
     if parsed <= 0:
         raise argparse.ArgumentTypeError("must be positive")
@@ -1033,6 +1081,7 @@ def positive_int(value: str) -> int:
 
 
 def port_number(value: str) -> int:
+    """Parse an argparse TCP port from zero through 65535."""
     parsed = int(value)
     if parsed < 0 or parsed > 65535:
         raise argparse.ArgumentTypeError("must be between 0 and 65535")
@@ -1040,6 +1089,7 @@ def port_number(value: str) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build CLI configuration for the live estimator and dashboard service."""
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
     serve = subparsers.add_parser("serve", help="run the live estimator and dashboard")
@@ -1084,6 +1134,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
+    """Parse arguments and run the configured live-localization operation."""
     args = build_parser().parse_args()
     return args.handler(args)
 

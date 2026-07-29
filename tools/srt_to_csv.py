@@ -34,6 +34,7 @@ def iter_cues(content: str) -> Iterator[tuple[str, str, str]]:
 
 
 def convert(input_path: Path, output_path: Path, overwrite: bool = False) -> int:
+    """Convert parsed SRT cues to normalized CSV and return the number written."""
     content = input_path.read_text(encoding="utf-8-sig")
     cues = list(iter_cues(content))
     if not cues:
@@ -48,6 +49,7 @@ def convert(input_path: Path, output_path: Path, overwrite: bool = False) -> int
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build the SRT-to-CSV command-line interface."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path, help="source .srt file")
     parser.add_argument("output", type=Path, help="destination .csv file")
@@ -60,6 +62,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
+    """Run conversion from CLI arguments and report user-facing errors."""
     args = build_parser().parse_args()
     try:
         count = convert(args.input, args.output, args.overwrite)

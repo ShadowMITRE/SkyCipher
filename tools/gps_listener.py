@@ -8,6 +8,7 @@ import sys
 
 
 def positive_int(value: str) -> int:
+    """Parse an argparse value that must be a positive integer."""
     parsed = int(value)
     if parsed <= 0:
         raise argparse.ArgumentTypeError("must be positive")
@@ -15,6 +16,7 @@ def positive_int(value: str) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build CLI options for selecting the serial device and read behavior."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", default="/dev/serial0")
     parser.add_argument("--baud", type=positive_int, default=115200)
@@ -23,6 +25,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
+    """Open the configured serial port and print decoded NMEA lines until stopped."""
     args = build_parser().parse_args()
     if args.timeout <= 0:
         print("GPS listener failed: --timeout must be positive", file=sys.stderr)
