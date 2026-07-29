@@ -8,7 +8,7 @@ and serves a self-contained live RSSI-localization dashboard.
 > Use SkyCipher only for flights and wireless surveys you are authorized to
 > conduct. BSSIDs, SSIDs, coordinates, and packet captures can be sensitive.
 
-![SkyCipher logo](SkyCipher.png)
+![SkyCipher drone banner](SkyCipher-drone-banner.png)
 
 ## What is included
 
@@ -16,6 +16,7 @@ and serves a self-contained live RSSI-localization dashboard.
 - `gps_logger.py` — dependency-free GPSD recorder and telemetry validator.
 - `merge_flight.py` — streaming TShark extraction, GPS fusion, and atomic export.
 - `live_localizer.py` — bounded live estimator, state writer, and HTTP service.
+- `flight_diagnostics.py` — structured per-attempt diagnostics and artifact inventory.
 - `live_dashboard.html` — offline live dashboard with no external dependencies.
 - `heatmap.html` — legacy sample-data heat map (requires internet-hosted libraries).
 - `tools/` — optional SRT, serial-diagnostic, and video utilities.
@@ -48,7 +49,7 @@ Run the automated checks before deployment:
 
 ```bash
 python3 -m unittest discover -s tests -v
-python3 -m compileall -q gps_logger.py merge_flight.py live_localizer.py tools tests
+python3 -m compileall -q gps_logger.py merge_flight.py live_localizer.py flight_diagnostics.py tools tests
 bash -n skyscrape.sh
 ```
 

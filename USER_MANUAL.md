@@ -54,6 +54,7 @@ The following environment variables are supported:
 | `SKYCIPHER_PYTHON_BIN` | `python3` | Python interpreter used by the GPS logger |
 | `SKYCIPHER_TSHARK_BIN` | `tshark` | TShark executable used for capture, inspection, and merge extraction |
 | `SKYCIPHER_MERGE_SCRIPT` | Project `merge_flight.py` | Wireless/GPS merger path |
+| `SKYCIPHER_DIAGNOSTICS_SCRIPT` | Project `flight_diagnostics.py` | Structured diagnostic recorder and validator path |
 | `SKYCIPHER_GPSD_HOST` | `127.0.0.1` | GPSD server address |
 | `SKYCIPHER_GPSD_PORT` | `2947` | GPSD server port |
 | `SKYCIPHER_GPS_MIN_MODE` | `3` | Minimum fix: `2` for 2D or `3` for altitude-bearing 3D |
@@ -135,6 +136,43 @@ tshark -r /home/pi/skynet_logs/flight_TIMESTAMP.pcapng \
 
 The last column should contain varying negative dBm values. A blank RSSI column
 means the adapter or driver is not supplying the required radio metadata.
+
+### Per-attempt diagnostics
+
+SkyCipher assigns a flight identifier and opens its per-flight console log
+before dependency and hardware preflight. When the required Python runtime is
+available, it also initializes the event stream and JSON report before the
+remaining checks, so ordinary early failures receive:
+
+```text
+flight_TIMESTAMP_diagnostics.log
+flight_TIMESTAMP_diagnostic_events.ndjson
+flight_TIMESTAMP_diagnostics.json
+```
+
+The `.log` contains the complete stdout/stderr stream for that attempt with
+timestamped SkyCipher stage messages. The NDJSON file is an append-only event
+stream containing each stage transition, pass, warning, and failure. The final
+JSON report contains the result, failed stage, primary error, exit code, exact
+configuration, initial and final software/system/network snapshots, disk and
+memory status, GPSD service state, recent kernel warnings, Raspberry Pi
+temperature/throttling data when available, cleanup outcomes, and an inventory
+of surviving artifacts. Immutable evidence files include SHA-256 hashes in the
+report.
+
+Validate a completed report and optionally recheck every evidence hash:
+
+```bash
+python3 flight_diagnostics.py validate \
+  --input /home/pi/skynet_logs/flight_TIMESTAMP_diagnostics.json \
+  --verify-hashes
+```
+
+If a run fails, preserve all three diagnostic files together with every other
+file sharing the same flight identifier. The diagnostic environment snapshot
+can contain interface addresses and source-repository state, while other flight
+artifacts can contain coordinates and wireless identifiers; protect the bundle
+accordingly.
 
 ### Troubleshooting
 
@@ -425,6 +463,9 @@ flight_TIMESTAMP_observations.geojson
 flight_TIMESTAMP_live_frames.tsv
 flight_TIMESTAMP_live_observations.ndjson
 flight_TIMESTAMP_live_state.json
+flight_TIMESTAMP_diagnostics.log
+flight_TIMESTAMP_diagnostic_events.ndjson
+flight_TIMESTAMP_diagnostics.json
 ```
 
 The CSV and GeoJSON use schema `skycipher.observations.v1`. Both preserve the
@@ -622,13 +663,14 @@ the label and does not improve the measurement.
 
 ## Hardware-validation note
 
-Items 1-6 have passed source review. The project has passed 25
+Items 1-7 have passed source review. The project has passed 28
 automated tests, including fake-GPSD integration, bounded interpolation,
 TShark extraction mocking, quality rejection, CSV/GeoJSON validation,
 synthetic known-node localization, weak-geometry rejection, hidden-network
 handling, invalid-coordinate and timestamp rejection, atomic quality-gate
-failure handling, SRT conversion, live file tailing, HTTP API service, and
-clean shutdown. The
+failure handling, SRT conversion, live file tailing, HTTP API service, clean
+shutdown, diagnostic lifecycle, hash verification, and early-failure bundle
+creation. The
 complete workflow cannot be exercised against the Raspberry Pi, ALFA adapter,
 GPS receiver, and installed Linux drivers from this Windows project workspace.
 Complete the 60-second bench test before flight use. Treat validation as failed

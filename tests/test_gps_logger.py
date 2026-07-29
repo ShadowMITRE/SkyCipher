@@ -12,16 +12,19 @@ import gps_logger
 
 class FixValidationTests(unittest.TestCase):
     def test_mode_3_requires_altitude(self):
+        """Verify a three-dimensional GPS fix must include altitude."""
         message = {"class": "TPV", "mode": 3, "lat": 40.0, "lon": -111.0}
         self.assertFalse(gps_logger.valid_fix(message, 3))
         message["altHAE"] = 1500.0
         self.assertTrue(gps_logger.valid_fix(message, 3))
 
     def test_mode_2_accepts_latitude_and_longitude(self):
+        """Verify a two-dimensional fix accepts valid latitude and longitude."""
         message = {"class": "TPV", "mode": 2, "lat": 40.0, "lon": -111.0}
         self.assertTrue(gps_logger.valid_fix(message, 2))
 
     def test_rejects_invalid_coordinates_and_fractional_mode(self):
+        """Verify fix validation rejects invalid coordinates and fractional modes."""
         self.assertFalse(
             gps_logger.valid_fix(
                 {"class": "TPV", "mode": 2, "lat": 91.0, "lon": -111.0}, 2
@@ -36,6 +39,7 @@ class FixValidationTests(unittest.TestCase):
 
 class FileValidationTests(unittest.TestCase):
     def test_valid_file_summary(self):
+        """Verify validation summarizes a well-formed GPS log."""
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "telemetry.ndjson"
             records = [
@@ -74,6 +78,7 @@ class FileValidationTests(unittest.TestCase):
             self.assertEqual(summary["largest_valid_fix_gap_seconds"], 1.0)
 
     def test_rejects_excessive_fix_gap(self):
+        """Verify validation rejects logs whose consecutive fixes are too far apart."""
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "telemetry.ndjson"
             records = []
@@ -103,6 +108,7 @@ class FileValidationTests(unittest.TestCase):
                 gps_logger.validate_file(path, min_mode=3, max_gap_seconds=10)
 
     def test_rejects_naive_or_out_of_order_envelopes(self):
+        """Verify validation rejects timezone-naive and nonmonotonic timestamps."""
         base = {
             "schema": gps_logger.SCHEMA,
             "sequence": 1,
@@ -132,6 +138,7 @@ class FileValidationTests(unittest.TestCase):
 
 class RecordingIntegrationTests(unittest.TestCase):
     def test_records_from_fake_gpsd_server(self):
+        """Verify the recorder writes fixes received from a simulated gpsd server."""
         server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         server.bind(("127.0.0.1", 0))
         server.listen(1)
@@ -159,6 +166,7 @@ class RecordingIntegrationTests(unittest.TestCase):
         ]
 
         def serve():
+            """Serve a minimal gpsd response stream to the recorder under test."""
             try:
                 connection, _address = server.accept()
                 with connection:

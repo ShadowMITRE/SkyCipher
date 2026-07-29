@@ -23,20 +23,24 @@ STOP_REQUESTED = False
 
 
 def utc_now() -> str:
+    """Return the current UTC time in millisecond-resolution ISO 8601 form."""
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace(
         "+00:00", "Z"
     )
 
 
 def is_number(value: Any) -> bool:
+    """Return whether a value is a finite real number but not a Boolean."""
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def is_integer(value: Any) -> bool:
+    """Return whether a value represents an exact integer but not a Boolean."""
     return is_number(value) and float(value).is_integer()
 
 
 def valid_fix(message: dict[str, Any], min_mode: int) -> bool:
+    """Check that a GPSD TPV message contains a usable 2D or 3D position fix."""
     if message.get("class") != "TPV":
         return False
     mode = message.get("mode", 0)
@@ -54,6 +58,7 @@ def valid_fix(message: dict[str, Any], min_mode: int) -> bool:
 
 
 def atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
+    """Durably replace a JSON status file without exposing partial content."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.tmp")
     with temporary.open("w", encoding="utf-8", newline="\n") as handle:
@@ -65,11 +70,13 @@ def atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
 
 
 def request_stop(_signum: int, _frame: Any) -> None:
+    """Record that a termination signal requested a clean recorder shutdown."""
     global STOP_REQUESTED
     STOP_REQUESTED = True
 
 
 def record(args: argparse.Namespace) -> int:
+    """Record validated GPSD messages in versioned NDJSON until stopped or failed."""
     global STOP_REQUESTED
     STOP_REQUESTED = False
     output = Path(args.output)
@@ -227,6 +234,7 @@ def record(args: argparse.Namespace) -> int:
 
 
 def parse_received_at(value: Any) -> datetime:
+    """Parse and validate an aware UTC-compatible receipt timestamp."""
     if not isinstance(value, str):
         raise ValueError("received_at_utc is missing")
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
@@ -236,6 +244,7 @@ def parse_received_at(value: Any) -> datetime:
 
 
 def validate_file(path: Path, min_mode: int, max_gap_seconds: float) -> dict[str, Any]:
+    """Validate telemetry structure, sequence, fixes, timestamps, and gap limits."""
     records = 0
     valid_fixes = 0
     altitude_fixes = 0
@@ -307,6 +316,7 @@ def validate_file(path: Path, min_mode: int, max_gap_seconds: float) -> dict[str
 
 
 def validate(args: argparse.Namespace) -> int:
+    """Run telemetry-file validation for the CLI and print its JSON summary."""
     try:
         summary = validate_file(Path(args.input), args.min_mode, args.max_gap_seconds)
     except (OSError, ValueError) as error:
@@ -317,6 +327,7 @@ def validate(args: argparse.Namespace) -> int:
 
 
 def positive_int(value: str) -> int:
+    """Parse an argparse value that must be a positive integer."""
     result = int(value)
     if result <= 0:
         raise argparse.ArgumentTypeError("must be positive")
@@ -324,6 +335,7 @@ def positive_int(value: str) -> int:
 
 
 def nonnegative_int(value: str) -> int:
+    """Parse an argparse value that must be a nonnegative integer."""
     result = int(value)
     if result < 0:
         raise argparse.ArgumentTypeError("must not be negative")
@@ -331,6 +343,7 @@ def nonnegative_int(value: str) -> int:
 
 
 def positive_float(value: str) -> float:
+    """Parse an argparse value that must be a positive finite number."""
     result = float(value)
     if not math.isfinite(result) or result <= 0:
         raise argparse.ArgumentTypeError("must be a positive finite number")
@@ -338,6 +351,7 @@ def positive_float(value: str) -> float:
 
 
 def min_mode(value: str) -> int:
+    """Parse the minimum GPS fix mode, restricted to GPSD modes 2 and 3."""
     result = int(value)
     if result not in (2, 3):
         raise argparse.ArgumentTypeError("must be 2 or 3")
@@ -345,6 +359,7 @@ def min_mode(value: str) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build recorder and validator subcommands for the telemetry CLI."""
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -381,6 +396,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
+    """Parse arguments and dispatch the selected telemetry operation."""
     args = build_parser().parse_args()
     return args.handler(args)
 

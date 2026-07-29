@@ -8,6 +8,7 @@ from tools import srt_to_csv
 
 class SrtConversionTests(unittest.TestCase):
     def test_converts_multiline_cues_and_refuses_overwrite(self):
+        """Verify SRT conversion handles multiline cues and protects existing output."""
         source_text = """1
 00:00:01,000 --> 00:00:02,500
 GPS (40.0, -111.0)

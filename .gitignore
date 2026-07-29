@@ -32,6 +32,9 @@ flight_*_observations.geojson
 flight_*_live_frames.tsv
 flight_*_live_observations.ndjson
 flight_*_live_state.json
+flight_*_diagnostics.log
+flight_*_diagnostic_events.ndjson
+flight_*_diagnostics.json
 .*_gps_ready.json
 .*_live_ready.json
 .*.tmp

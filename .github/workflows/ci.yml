@@ -25,7 +25,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Compile Python sources
-        run: python -m compileall -q gps_logger.py merge_flight.py live_localizer.py tools tests
+        run: python -m compileall -q gps_logger.py merge_flight.py live_localizer.py flight_diagnostics.py tools tests
 
       - name: Run automated tests
         run: python -m unittest discover -s tests -v

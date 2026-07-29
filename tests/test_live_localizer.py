@@ -18,6 +18,7 @@ import merge_flight
 
 class LiveRowTests(unittest.TestCase):
     def test_parses_hidden_beacon_by_bssid(self):
+        """Verify hidden-network beacon rows are identified by BSSID."""
         row = {
             "frame.number": "12",
             "frame.time_epoch": "100.25",
@@ -37,6 +38,7 @@ class LiveRowTests(unittest.TestCase):
         self.assertEqual(observation["rssi_dbm"], -53.0)
 
     def test_rejects_non_management_frame_and_multicast_bssid(self):
+        """Verify parsing ignores non-management frames and multicast BSSIDs."""
         row = {
             "frame.time_epoch": "100.25",
             "wlan.fc.type_subtype": "32",
@@ -47,6 +49,7 @@ class LiveRowTests(unittest.TestCase):
         self.assertIsNone(live_localizer.parse_live_row(row))
 
     def test_live_parser_rate_limits_each_bssid(self):
+        """Verify live input limits accepted observations independently per BSSID."""
         with tempfile.TemporaryDirectory() as directory:
             engine = live_localizer.LocalizerEngine(
                 flight_id="flight_rate",
@@ -82,6 +85,7 @@ class LiveRowTests(unittest.TestCase):
             self.assertEqual(len(engine.pending), 1)
 
     def test_rejects_fix_with_out_of_range_coordinates(self):
+        """Verify live fix parsing rejects coordinates outside geographic bounds."""
         envelope = {
             "schema": merge_flight.TELEMETRY_SCHEMA,
             "received_at_utc": "2026-07-14T12:00:00Z",
@@ -97,6 +101,7 @@ class LiveRowTests(unittest.TestCase):
 
 class EstimatorTests(unittest.TestCase):
     def tracker_with_radial_measurements(self):
+        """Build a tracker populated with radial samples around a known node."""
         tracker = live_localizer.NodeTracker(
             bssid="aa:bb:cc:dd:ee:ff", cell_size_m=4.0, max_cell_samples=20
         )
@@ -124,6 +129,7 @@ class EstimatorTests(unittest.TestCase):
         return tracker
 
     def test_robust_grid_estimate_finds_known_node(self):
+        """Verify grid search estimates a node near its known position."""
         tracker = self.tracker_with_radial_measurements()
         config = live_localizer.EstimatorConfig(
             cell_size_m=4.0,
@@ -140,6 +146,7 @@ class EstimatorTests(unittest.TestCase):
         self.assertGreater(estimate["confidence_radius_m"], 0.0)
 
     def test_rejects_line_only_geometry(self):
+        """Verify collinear receiver samples are reported as weak geometry."""
         tracker = live_localizer.NodeTracker(
             bssid="aa:bb:cc:dd:ee:ff", cell_size_m=4.0, max_cell_samples=20
         )
@@ -166,6 +173,7 @@ class EstimatorTests(unittest.TestCase):
         self.assertIsNone(estimate["confidence_radius_m"])
 
     def test_estimator_bounds_cells_without_losing_known_node(self):
+        """Verify cell limits retain enough observations to estimate the known node."""
         tracker = self.tracker_with_radial_measurements()
         estimate = live_localizer.estimate_node(
             tracker,
@@ -183,6 +191,7 @@ class EstimatorTests(unittest.TestCase):
 
 class EngineTests(unittest.TestCase):
     def test_fuses_exact_fix_and_exposes_hidden_node(self):
+        """Verify exact fixes fuse with observations and expose hidden nodes."""
         with tempfile.TemporaryDirectory() as directory:
             history = Path(directory) / "history.ndjson"
             engine = live_localizer.LocalizerEngine(
@@ -234,6 +243,7 @@ class EngineTests(unittest.TestCase):
 
 class DashboardTests(unittest.TestCase):
     def test_dashboard_has_no_external_runtime_dependencies(self):
+        """Verify the bundled dashboard does not require external runtime assets."""
         dashboard = (PROJECT_ROOT / "live_dashboard.html").read_text(encoding="utf-8")
         self.assertNotIn("https://", dashboard)
         self.assertIn("/api/state", dashboard)
@@ -241,6 +251,7 @@ class DashboardTests(unittest.TestCase):
 
 class LiveServerIntegrationTests(unittest.TestCase):
     def test_tails_files_serves_api_and_stops_cleanly(self):
+        """Verify the service tails inputs, serves state, and shuts down cleanly."""
         now = time.time()
         received_at = datetime.fromtimestamp(now, timezone.utc).isoformat().replace(
             "+00:00", "Z"
